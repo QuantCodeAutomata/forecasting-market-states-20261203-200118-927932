@@ -6,5 +6,5 @@
   "forecast_horizon": 1,
   "train_fraction": 0.65,
   "n_tnr_significant_at_1pct": 4,
-  "total_time_s": 572.5
+  "total_time_s": 707.5
 }

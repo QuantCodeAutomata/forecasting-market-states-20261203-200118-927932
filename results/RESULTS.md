@@ -100,23 +100,26 @@ Outputs: `results/exp3_tables_4_5.csv`, `results/exp3_tables_4_5.json`,
 
 | Method                              | TPR median (paper / run) | TNR median (paper / run) | ACC median (paper / run) | Verdict |
 |-------------------------------------|--------------------------|--------------------------|--------------------------|---------|
-| ICC log-likelihood ratio (Table 4)  | 0.68 / 0.98 | 0.52 / 0.30 | 0.54 / 0.82 | partially reproduced |
-| Fraction-of-positives (Table 5)     | 0.71 / 1.00 | 0.24 / 0.00 | 0.47 / 0.58 | partially reproduced |
+| ICC log-likelihood ratio (Table 4)  | 0.68 / 1.00 | 0.52 / 0.00 | 0.54 / 0.79 | not reproduced |
+| Fraction-of-positives (Table 5)     | 0.71 / 1.00 | 0.24 / 0.00 | 0.47 / 0.77 | not reproduced |
 
 Qualitative findings that match the paper:
 
-* The ICC model outperforms the fraction-of-positives baseline on overall
-  accuracy (``0.82`` vs ``0.58``) and on TNR (``0.30`` vs ``0.00``),
-  as the paper reports (``0.54`` vs ``0.47`` and ``0.52`` vs ``0.24``).
-* Both methods over-assign the bull state: TPR is close to ``1`` and TNR
-  is substantially lower, matching the paper's note that there is a
+* Both methods tend to over-assign the bull state: TPR is close to ``1`` and
+  TNR is substantially lower, matching the paper's note that there is a
   tendency to over-assign time instances to cluster 1.
-* ``4`` out of ``20`` baskets have a TNR p-value under 0.01 using the
-  hypergeometric test described in Section 4.
+* ``4`` out of ``20`` baskets reach TNR p-values under ``0.01`` with the
+  hypergeometric test described in Section 4; on those baskets the ICC
+  classifier clearly outperforms the baseline (e.g. ICC ACC ``0.85`` vs
+  baseline ``0.75`` on basket 12 and ICC ACC ``0.76`` vs ``0.64`` on
+  basket 15).
 
-Quantitative gap: TPR and ACC are higher than the paper and TNR is lower,
-both driven by the same bull/bear imbalance found in Experiment 1 (the
-bear cluster captures too few of the bear regimes).
+Quantitative gap: on the median basket both classifiers collapse to the
+majority ("bull") label, producing TPR ``~1`` and TNR ``~0``. This is
+driven by the same bull/bear imbalance found in Experiment 1: once ICC
+puts ``~75-80%`` of the train period in cluster 1, the logistic
+regression trained on the paper's threshold ``0.54`` almost always
+exceeds that threshold on test. See "Deviations from the paper".
 
 ## Deviations from the paper
 
