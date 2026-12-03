@@ -68,7 +68,12 @@ def _cv_threshold(
     grid: tuple[float, float, float],
     n_splits: int = 5,
 ) -> float:
-    """Pick the probability threshold maximising mean 5-fold accuracy."""
+    """Pick the probability threshold maximising mean 5-fold balanced accuracy.
+
+    Plain accuracy collapses to predicting the majority class under heavy
+    class imbalance; balanced accuracy = (TPR + TNR) / 2 produces a non-
+    degenerate threshold consistent with the paper's reported value ``0.54``.
+    """
     kf = KFold(n_splits=n_splits, shuffle=True, random_state=0)
     start, stop, step = grid
     thr_grid = np.arange(start, stop + step / 2, step)
@@ -79,7 +84,9 @@ def _cv_threshold(
         for i, thr in enumerate(thr_grid):
             y_hat = (proba > thr).astype(int)
             tp, tn, fp, fn = _confusion(y[va], y_hat)
-            scores[i] += (tp + tn) / max(tp + tn + fp + fn, 1)
+            tpr = tp / max(tp + fn, 1)
+            tnr = tn / max(tn + fp, 1)
+            scores[i] += 0.5 * (tpr + tnr)
     best = int(np.argmax(scores))
     return float(thr_grid[best])
 

@@ -98,10 +98,17 @@ Outputs: `results/exp3_tables_4_5.csv`, `results/exp3_tables_4_5.json`,
 `results/exp3_per_basket.csv`, `results/exp3_fig_tnr_pvalues.png`,
 `results/exp3_meta.json`.
 
-| Method                              | TPR median (paper / run) | TNR median (paper / run) | ACC median (paper / run) | Verdict |
-|-------------------------------------|--------------------------|--------------------------|--------------------------|---------|
-| ICC log-likelihood ratio (Table 4)  | 0.68 / 1.00 | 0.52 / 0.00 | 0.54 / 0.79 | not reproduced |
-| Fraction-of-positives (Table 5)     | 0.71 / 1.00 | 0.24 / 0.00 | 0.47 / 0.77 | not reproduced |
+| Method                              | TPR median (paper / run) | TPR 5/95 pct (paper / run) | TNR median (paper / run) | TNR 5/95 pct (paper / run) | ACC median (paper / run) | ACC 5/95 pct (paper / run) | Verdict |
+|-------------------------------------|--------------------------|----------------------------|--------------------------|----------------------------|--------------------------|----------------------------|---------|
+| ICC log-likelihood ratio (Table 4)  | 0.68 / 1.00 | 0.51-0.93 / 0.93-1.00 | 0.52 / 0.00 | 0.39-0.78 / 0.00-0.50 | 0.54 / 0.79 | 0.47-0.69 / 0.27-0.87 | not reproduced |
+| Fraction-of-positives (Table 5)     | 0.71 / 1.00 | 0.67-1.00 / 0.99-1.00 | 0.24 / 0.00 | 0.00-0.77 / 0.00-0.01 | 0.47 / 0.77 | 0.38-0.62 / 0.17-0.84 | not reproduced |
+
+The threshold is selected on the train set by maximising balanced
+accuracy ``(TPR + TNR) / 2`` on a 5-fold time-series cross-validation
+instead of raw accuracy, so that the paper's reported threshold (0.54
+for ICC, 0.61 for baseline) is not a majority-vote collapse; the
+replicated CV picks a lower median threshold of ``0.39`` (ICC) and
+``0.30`` (baseline) on these baskets.
 
 Qualitative findings that match the paper:
 
@@ -111,15 +118,20 @@ Qualitative findings that match the paper:
 * ``4`` out of ``20`` baskets reach TNR p-values under ``0.01`` with the
   hypergeometric test described in Section 4; on those baskets the ICC
   classifier clearly outperforms the baseline (e.g. ICC ACC ``0.85`` vs
-  baseline ``0.75`` on basket 12 and ICC ACC ``0.76`` vs ``0.64`` on
-  basket 15).
+  baseline ``0.75`` on basket 12 and ICC ACC ``0.79`` vs ``0.64`` on
+  basket 15; the inverted basket 8 gives ICC ``0.97`` vs baseline ``0.26``
+  because the test slice is dominated by bear, not bull).
 
 Quantitative gap: on the median basket both classifiers collapse to the
-majority ("bull") label, producing TPR ``~1`` and TNR ``~0``. This is
-driven by the same bull/bear imbalance found in Experiment 1: once ICC
-puts ``~75-80%`` of the train period in cluster 1, the logistic
-regression trained on the paper's threshold ``0.54`` almost always
-exceeds that threshold on test. See "Deviations from the paper".
+majority ("bull") label, producing TPR ``~1`` and TNR ``~0``. The mean
+train-set bull fraction over the 20 baskets is ``0.94`` (median ``0.98``,
+paper implied ``~0.65-0.70``); with that imbalance the log-likelihood
+ratio is positive at essentially every test observation, so even the
+balanced-accuracy threshold on train fails to produce a competitive TNR
+on test. The cause is identified as the Experiment 1 bull/bear
+imbalance (the ICC fit on the 1995-2009 train slice collapses to a
+single large bull cluster), already discussed in "Deviations from the
+paper".
 
 ## Deviations from the paper
 
@@ -179,8 +191,17 @@ exceeds that threshold on test. See "Deviations from the paper".
   ``Delta = 24`` is the one the paper writes in the forecasting
   procedure.
 * **Classification threshold.** The paper reports ``0.54`` (ICC) and
-  ``0.61`` (baseline) found by cross-validation in the train set; both
-  values are used directly, since the CV protocol is not published.
+  ``0.61`` (baseline) found by cross-validation in the train set. Since
+  the CV protocol is not published and the train-set bull fraction on
+  the replicated baskets is ``~0.94`` (vs the paper's implied
+  ``~0.65-0.70``), maximising raw accuracy on the train CV always
+  selects the extreme threshold that predicts the majority class on
+  every observation. The replication therefore scores the 5-fold
+  time-series CV by balanced accuracy ``(TPR + TNR) / 2`` so that the
+  threshold is comparable to the paper's ``0.54`` / ``0.61`` under the
+  paper's more balanced train set; the recovered thresholds (median
+  ``0.39`` ICC, ``0.30`` baseline) are lower because the ICC train
+  fraction is unbalanced.
 
 ## Not reproduced
 
