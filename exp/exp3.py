@@ -95,7 +95,8 @@ def _ground_truth(
     """ICC clustering over the entire period; aligns cluster ids with bull/bear."""
     full = icc_cluster(
         X_full, K=config.K_CLUSTERS, gamma=config.GAMMA_SPARSE, method="sparse",
-        max_iter=config.MAX_ITER_ICC, tol_switch=config.TOL_SWITCH, rng=rng, n_init=1,
+        max_iter=config.MAX_ITER_ICC, tol_switch=config.TOL_SWITCH, rng=rng,
+        n_init=config.ICC_N_INIT,
     )
     mean_ret = np.array([X_full[full.labels == k].mean() for k in (0, 1)])
     g_bull, g_bear = classify_bull_bear(mean_ret)
@@ -115,7 +116,8 @@ def _fit_basket(
     X_tr = X_full[:n_train]
     train = icc_cluster(
         X_tr, K=config.K_CLUSTERS, gamma=config.GAMMA_SPARSE, method="sparse",
-        max_iter=config.MAX_ITER_ICC, tol_switch=config.TOL_SWITCH, rng=rng, n_init=1,
+        max_iter=config.MAX_ITER_ICC, tol_switch=config.TOL_SWITCH, rng=rng,
+        n_init=config.ICC_N_INIT,
     )
     means = train.means
     precisions = train.precisions

@@ -78,10 +78,12 @@ Outputs: `results/exp3_tables_4_5.csv`, `results/exp3_tables_4_5.json`,
   pool, but the survivor count is still an order of magnitude larger than
   the 100-stock basket.
 * **ICC initialisation.** The paper assigns observations to clusters at
-  random. A random Mahalanobis-only start collapses to a single cluster on
-  wide panels; the replication therefore uses a k-means warm start before
-  the Viterbi iterations (``init = 'kmeans'`` in ``src/icc.py``). The ICC
-  update rule and Viterbi objective are unchanged.
+  random (Section 2). On wide panels a single random assignment often
+  collapses to a degenerate split; the replication therefore runs several
+  random assignments and keeps one k-means warm start as an additional
+  candidate, selecting the best of the resulting fits by their penalised
+  negative log-likelihood (``init = 'random'``, ``n_init = 3`` in
+  ``src/icc.py``). The ICC update rule and Viterbi objective are unchanged.
 * **Number of resamplings.** The paper reports medians and 5/95 percentiles
   over 100 random baskets (Tables 1, 2, 4, 5). The default replication uses
   ``N_RESAMPLES_RUN = 20`` baskets to fit within the replication's time

@@ -184,11 +184,33 @@ def _icc_single_run(
 
 
 def _icc_total_cost(result: ICCResult) -> float:
-    """Total objective at convergence: sum of d^2 chosen plus gamma * switches."""
-    T = result.labels.size
-    chosen_d = result.distances[np.arange(T), result.labels].sum()
+    """Model-selection criterion across random initialisations.
+
+    Returns the negative log-likelihood of the Gaussian mixture defined by the
+    fitted means and precision matrices, plus the Viterbi switching penalty
+    ``gamma * switches`` (Eq. 1). The ``log|J_k|`` term that distinguishes the
+    full likelihood from the raw sum of Mahalanobis distances is what rejects
+    degenerate clusters whose fitted precision inflates the Mahalanobis sum
+    without improving the model fit.
+    """
+    K = len(result.means)
+    p = result.means[0].size if result.means else 0
+    counts = np.bincount(result.labels, minlength=K)
+    if int(counts.min()) < p + 2:
+        return float("inf")
+    nll_per_point = 0.0
+    for k in range(K):
+        idx = result.labels == k
+        if not idx.any():
+            continue
+        sign, logdet = np.linalg.slogdet(result.precisions[k])
+        if sign <= 0:
+            return float("inf")
+        d2 = result.distances[idx, k].sum()
+        # -log N(X|mu, J^{-1}) summed over points in cluster k
+        nll_per_point += 0.5 * (d2 - int(idx.sum()) * logdet + int(idx.sum()) * p * np.log(2.0 * np.pi))
     switches = int(np.sum(np.diff(result.labels) != 0))
-    return float(chosen_d + result.gamma * switches)
+    return float(nll_per_point + result.gamma * switches)
 
 
 def icc_cluster(
@@ -202,15 +224,13 @@ def icc_cluster(
     rng: np.random.Generator | None = None,
     initial_labels: np.ndarray | None = None,
     n_init: int = 5,
-    init: InitLiteral = "kmeans",
+    init: InitLiteral = "random",
 ) -> ICCResult:
     """Iterative ICC with Viterbi temporal regularisation (Eq. 1, Appendix A).
 
     ``init`` selects the first assignment used before the Viterbi iterations.
-    The paper specifies a random assignment (Section 2); the default here is a
-    k-means warm start, which avoids the known collapse of Mahalanobis-only
-    clustering when every cluster starts near the global mean. The random
-    scheme is kept and selected explicitly by ``init='random'``.
+    The paper specifies a random assignment (Section 2), which is the default
+    here; a k-means warm start is also available via ``init='kmeans'``.
     """
     X = np.asarray(X, dtype=float)
     if rng is None:
@@ -221,10 +241,16 @@ def icc_cluster(
         )
     best: ICCResult | None = None
     best_cost = np.inf
-    for _ in range(max(1, int(n_init))):
+    # One k-means warm start is included alongside the random initialisations
+    # from Section 2: when every random assignment collapses to a degenerate
+    # split, the k-means run provides a well-separated starting partition.
+    strategies: list[InitLiteral] = [init] * max(1, int(n_init))
+    if init == "random":
+        strategies.append("kmeans")
+    for strat in strategies:
         child_rng = np.random.default_rng(rng.integers(0, 2**31 - 1))
         res = _icc_single_run(
-            X, K, gamma, method, max_iter, tol_switch, child_rng, None, init
+            X, K, gamma, method, max_iter, tol_switch, child_rng, None, strat
         )
         cost = _icc_total_cost(res)
         if cost < best_cost:

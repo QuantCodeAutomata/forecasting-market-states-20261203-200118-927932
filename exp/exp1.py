@@ -54,25 +54,26 @@ MODEL_SPECS: list[tuple[str, str]] = [
 
 def _fit_model(name: str, X: np.ndarray, rng: np.random.Generator) -> tuple[np.ndarray, list[np.ndarray], list[np.ndarray]]:
     """Fit a model and return (labels, means per cluster, precisions per cluster)."""
+    icc_n_init = config.ICC_N_INIT
     if name == "ICC_Sparse_g16":
         r = icc_cluster(
             X, K=config.K_CLUSTERS, gamma=config.GAMMA_SPARSE, method="sparse",
-            max_iter=config.MAX_ITER_ICC, tol_switch=config.TOL_SWITCH, rng=rng, n_init=1,
+            max_iter=config.MAX_ITER_ICC, tol_switch=config.TOL_SWITCH, rng=rng, n_init=icc_n_init,
         )
     elif name == "ICC_Full_g14.7":
         r = icc_cluster(
             X, K=config.K_CLUSTERS, gamma=config.GAMMA_FULL, method="full",
-            max_iter=config.MAX_ITER_ICC, tol_switch=config.TOL_SWITCH, rng=rng, n_init=1,
+            max_iter=config.MAX_ITER_ICC, tol_switch=config.TOL_SWITCH, rng=rng, n_init=icc_n_init,
         )
     elif name == "ICC_Sparse_g0":
         r = icc_cluster(
             X, K=config.K_CLUSTERS, gamma=config.GAMMA_ZERO, method="sparse",
-            max_iter=config.MAX_ITER_ICC, tol_switch=config.TOL_SWITCH, rng=rng, n_init=1,
+            max_iter=config.MAX_ITER_ICC, tol_switch=config.TOL_SWITCH, rng=rng, n_init=icc_n_init,
         )
     elif name == "ICC_Full_g0":
         r = icc_cluster(
             X, K=config.K_CLUSTERS, gamma=config.GAMMA_ZERO, method="full",
-            max_iter=config.MAX_ITER_ICC, tol_switch=config.TOL_SWITCH, rng=rng, n_init=1,
+            max_iter=config.MAX_ITER_ICC, tol_switch=config.TOL_SWITCH, rng=rng, n_init=icc_n_init,
         )
     elif name == "GMM_full":
         seed = int(rng.integers(0, 2 ** 31 - 1))

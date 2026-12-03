@@ -24,6 +24,7 @@ GAMMA_FULL = 14.7  # paper: gamma = 14.7 for ICC Full (b)
 GAMMA_ZERO = 0.0  # ICC without temporal consistency (c, d)
 MAX_ITER_ICC = 15  # not specified in the paper; convergence cap
 TOL_SWITCH = 2  # not specified in the paper; convergence tolerance
+ICC_N_INIT = 3  # random restarts for ICC; not specified in the paper
 
 # Robustness resampling counts (Tables 1, 2, 4, 5 use 100 resamplings).
 N_RESAMPLES_PAPER = 100
