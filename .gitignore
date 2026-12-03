@@ -1,0 +1,16 @@
+.env
+.pytest_cache/
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# Caches outside the repo are preferred; any slip here is ignored anyway.
+data/cache/
+*.parquet
+*.feather
+*.arrow
+*.pkl
+*.npy
+*.npz
+*.h5
+*.html

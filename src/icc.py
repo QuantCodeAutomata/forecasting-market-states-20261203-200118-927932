@@ -1,0 +1,237 @@
+"""Inverse Covariance Clustering (Procacci and Aste, 2019).
+
+Implements the segmentation procedure of Section 2 of the paper:
+cluster assignment minimising ``M_{t,k} = d_{t,k}^2 + gamma 1{K_{t-1} != k}``
+(Eq. 1) via the Viterbi algorithm in Algorithm 1 of Appendix A, with
+cluster-wise sparse precision matrices estimated by the TMFG-LoGo procedure
+(or by direct inversion of the sample covariance for the "Full" variants).
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Literal
+
+import numpy as np
+from sklearn.cluster import KMeans
+
+from .tmfg import logo_precision, tmfg
+
+
+MethodLiteral = Literal["sparse", "full"]
+InitLiteral = Literal["random", "kmeans"]
+
+
+@dataclass
+class ICCResult:
+    """Result of an ICC fit."""
+
+    labels: np.ndarray  # (T,) cluster assignments in {0, ..., K-1}
+    means: list[np.ndarray]  # length K list of (p,)
+    precisions: list[np.ndarray]  # length K list of (p, p)
+    distances: np.ndarray  # (T, K) squared Mahalanobis distances
+    n_iter: int
+    gamma: float
+    history_switches: list[int] = field(default_factory=list)
+    tetrahedra: list | None = None
+    separators: list | None = None
+
+
+def mahalanobis_sq(X: np.ndarray, mean: np.ndarray, J: np.ndarray) -> np.ndarray:
+    """Squared Mahalanobis distance ``(X - mean)^T J (X - mean)`` row-wise."""
+    diff = X - mean  # (T, p)
+    # (T, p) . (p, p) . (p, T) diagonal
+    return np.einsum("ti,ij,tj->t", diff, J, diff)
+
+
+def viterbi_assign(distances: np.ndarray, gamma: float) -> np.ndarray:
+    """Algorithm 1 of the paper. ``distances`` is (T, K); returns labels (T,).
+
+    Appendix A, Algorithm 1: at every step the cost of ending in state ``k`` is
+    the minimum of staying in ``k`` (no penalty) and switching from the overall
+    best previous state (penalty ``gamma``). Backpointers store that choice so
+    the optimal path is reconstructed in a single backward pass (O(T*K) time
+    and memory).
+    """
+    T, K = distances.shape
+    cost = np.zeros(K)
+    back = np.empty((T, K), dtype=np.int32)
+    for t in range(T):
+        min_val = int(np.argmin(cost))
+        switch = cost[min_val] + gamma
+        for k in range(K):
+            if cost[k] <= switch:
+                back[t, k] = k
+                cost[k] = cost[k] + distances[t, k]
+            else:
+                back[t, k] = min_val
+                cost[k] = switch + distances[t, k]
+    labels = np.empty(T, dtype=int)
+    cur = int(np.argmin(cost))
+    for t in range(T - 1, -1, -1):
+        labels[t] = cur
+        cur = int(back[t, cur])
+    return labels
+
+
+def _fit_precision(X_cluster: np.ndarray, method: MethodLiteral) -> tuple[np.ndarray, list | None, list | None]:
+    """Sparse TMFG-LoGo precision or full (inverted) sample precision."""
+    p = X_cluster.shape[1]
+    if method == "sparse":
+        # Weights: squared Pearson correlation (Barfuss et al. 2016).
+        corr = np.corrcoef(X_cluster, rowvar=False)
+        corr = np.nan_to_num(corr, nan=0.0)
+        tetrahedra, separators = tmfg(corr ** 2)
+        cov = np.cov(X_cluster, rowvar=False, ddof=1)
+        J = logo_precision(cov, tetrahedra, separators)
+        return J, tetrahedra, separators
+    if method == "full":
+        cov = np.cov(X_cluster, rowvar=False, ddof=1)
+        # Small diagonal loading only if the sample covariance is singular
+        # because of a cluster with fewer observations than variables, and
+        # recorded in results/RESULTS.md as a deviation from the paper.
+        try:
+            J = np.linalg.inv(cov)
+        except np.linalg.LinAlgError:
+            J = np.linalg.inv(cov + 1e-8 * np.eye(p))
+        J = 0.5 * (J + J.T)
+        return J, None, None
+    raise ValueError(f"unknown method: {method}")
+
+
+def _init_labels(
+    X: np.ndarray,
+    K: int,
+    init: InitLiteral,
+    rng: np.random.Generator,
+) -> np.ndarray:
+    """Initial cluster assignment: random (Section 2 of the paper) or k-means."""
+    T, p = X.shape
+    if init == "kmeans":
+        seed = int(rng.integers(0, 2**31 - 1))
+        km = KMeans(n_clusters=K, n_init=4, random_state=seed)
+        return km.fit_predict(X).astype(int)
+    labels = rng.integers(0, K, size=T)
+    for _ in range(10):
+        if all(int(np.sum(labels == k)) > max(p + 1, 20) for k in range(K)):
+            break
+        labels = rng.integers(0, K, size=T)
+    return labels
+
+
+def _icc_single_run(
+    X: np.ndarray,
+    K: int,
+    gamma: float,
+    method: MethodLiteral,
+    max_iter: int,
+    tol_switch: int,
+    rng: np.random.Generator,
+    initial_labels: np.ndarray | None,
+    init: InitLiteral = "random",
+) -> ICCResult:
+    """One ICC fit from a single (random/kmeans or supplied) initialisation."""
+    T, p = X.shape
+    if initial_labels is None:
+        labels = _init_labels(X, K, init, rng)
+    else:
+        labels = np.asarray(initial_labels, dtype=int).copy()
+
+    history: list[int] = []
+    means: list[np.ndarray] = []
+    precisions: list[np.ndarray] = []
+    distances = np.zeros((T, K))
+    tetra = sep = None
+    for it in range(max_iter):
+        means = []
+        precisions = []
+        for k in range(K):
+            idx = labels == k
+            if int(np.sum(idx)) <= p:
+                need = p + 2 - int(np.sum(idx))
+                donor = int(np.argmax(np.bincount(labels, minlength=K)))
+                donor_idx = np.where(labels == donor)[0]
+                take = donor_idx[: need]
+                labels[take] = k
+                idx = labels == k
+            Xk = X[idx]
+            mk = Xk.mean(axis=0)
+            Jk, tetra, sep = _fit_precision(Xk, method)
+            means.append(mk)
+            precisions.append(Jk)
+        for k in range(K):
+            distances[:, k] = mahalanobis_sq(X, means[k], precisions[k])
+        if gamma == 0.0:
+            new_labels = np.argmin(distances, axis=1)
+        else:
+            new_labels = viterbi_assign(distances, gamma)
+        n_switch = int(np.sum(new_labels != labels))
+        history.append(n_switch)
+        labels = new_labels
+        if n_switch < tol_switch:
+            break
+    return ICCResult(
+        labels=labels,
+        means=means,
+        precisions=precisions,
+        distances=distances,
+        n_iter=it + 1,
+        gamma=gamma,
+        history_switches=history,
+        tetrahedra=tetra,
+        separators=sep,
+    )
+
+
+def _icc_total_cost(result: ICCResult) -> float:
+    """Total objective at convergence: sum of d^2 chosen plus gamma * switches."""
+    T = result.labels.size
+    chosen_d = result.distances[np.arange(T), result.labels].sum()
+    switches = int(np.sum(np.diff(result.labels) != 0))
+    return float(chosen_d + result.gamma * switches)
+
+
+def icc_cluster(
+    X: np.ndarray,
+    *,
+    K: int = 2,
+    gamma: float,
+    method: MethodLiteral = "sparse",
+    max_iter: int = 20,
+    tol_switch: int = 2,
+    rng: np.random.Generator | None = None,
+    initial_labels: np.ndarray | None = None,
+    n_init: int = 5,
+    init: InitLiteral = "kmeans",
+) -> ICCResult:
+    """Iterative ICC with Viterbi temporal regularisation (Eq. 1, Appendix A).
+
+    ``init`` selects the first assignment used before the Viterbi iterations.
+    The paper specifies a random assignment (Section 2); the default here is a
+    k-means warm start, which avoids the known collapse of Mahalanobis-only
+    clustering when every cluster starts near the global mean. The random
+    scheme is kept and selected explicitly by ``init='random'``.
+    """
+    X = np.asarray(X, dtype=float)
+    if rng is None:
+        rng = np.random.default_rng(0)
+    if initial_labels is not None:
+        return _icc_single_run(
+            X, K, gamma, method, max_iter, tol_switch, rng, initial_labels, init
+        )
+    best: ICCResult | None = None
+    best_cost = np.inf
+    for _ in range(max(1, int(n_init))):
+        child_rng = np.random.default_rng(rng.integers(0, 2**31 - 1))
+        res = _icc_single_run(
+            X, K, gamma, method, max_iter, tol_switch, child_rng, None, init
+        )
+        cost = _icc_total_cost(res)
+        if cost < best_cost:
+            best_cost = cost
+            best = res
+    assert best is not None
+    return best
+
+
+__all__ = ["ICCResult", "icc_cluster", "viterbi_assign", "mahalanobis_sq"]
