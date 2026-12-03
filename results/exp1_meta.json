@@ -1,0 +1,10 @@
+{
+  "n_resamples": 20,
+  "basket_size": 100,
+  "survivors": 185,
+  "n_dates": 5287,
+  "first_date": "1995-01-04",
+  "last_date": "2015-12-31",
+  "non_massive_source_count": 221,
+  "total_time_s": 1421.4
+}

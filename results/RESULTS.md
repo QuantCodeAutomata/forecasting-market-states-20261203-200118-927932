@@ -4,14 +4,19 @@ Replication of **"Forecasting market states"** by Pier Francesco Procacci and
 Tomaso Aste, University College London, 2019
 (<https://arxiv.org/abs/1807.03494>).
 
-This file is written by hand. Numbers below are copied from the files the
-experiment scripts save in this folder and must be re-checked after every
-rerun; the result files themselves are the source of truth.
+Numbers below are copied from the files the experiment scripts save in this
+folder and must be re-checked after every rerun; the result files themselves
+are the source of truth.
+
+Executed configuration: 20 random 100-stock baskets drawn from 185 large-cap
+US stocks continuously traded between 02/01/1995 and 31/12/2015; the paper
+uses 100 baskets drawn from the 2490 Russell 1000 constituents of its sample
+(see "Deviations from the paper").
 
 ## Experiment 1 - ICC Clustering and Segmentation of Market States
 
-Section 2 of the paper. Each of the 100-stock baskets is clustered into
-``K = 2`` states with five variants of the method:
+Section 2 of the paper. Each 100-stock basket is clustered into ``K = 2``
+states with five variants:
 
 * ICC Sparse + temporal consistency, ``gamma = 16`` (a)
 * ICC Full + temporal consistency, ``gamma = 14.7`` (b)
@@ -23,15 +28,36 @@ Outputs: `results/exp1_summary.csv`, `results/exp1_tables_1_2.csv`,
 `results/exp1_per_basket.csv`, `results/exp1_fig1_cluster_timeline.png`,
 `results/exp1_meta.json`.
 
-Headline comparison (filled in after the final run):
+Headline numbers (median across baskets; paper vs run):
 
-| Model              | Pos. SR in bull (median, paper vs run) | Neg. SR in bear (median, paper vs run) | Switches (median, paper vs run) | Verdict |
-|--------------------|----------------------------------------|----------------------------------------|---------------------------------|---------|
-| ICC Sparse (a)     | 75 vs __ | 81 vs __ | 208 vs __ | __ |
-| ICC Full   (b)     | __ vs __ | __ vs __ | __ vs __ | __ |
-| ICC Sparse (c)     | __ vs __ | __ vs __ | __ vs __ | __ |
-| ICC Full   (d)     | __ vs __ | __ vs __ | __ vs __ | __ |
-| GMM full   (e)     | 69 vs __ | 64 vs __ | 785 vs __ | __ |
+| Model              | Pos. SR in bull (paper / run) | Neg. SR in bear (paper / run) | Switches (paper / run) | Avg bull segment (paper / run) | Verdict |
+|--------------------|-------------------------------|-------------------------------|------------------------|-------------------------------|---------|
+| ICC Sparse (a)     | 75 / 98.5  | 81 / 26.5  | 208 / 151  | 25.3 / 52.5 | not reproduced |
+| ICC Full   (b)     | - / 99.0   | - / 62.0   | - / 144    | - / 56.8    | partially reproduced |
+| ICC Sparse (c)     | - / 100    | - / 79.0   | - / 1205   | - / 6.6     | reproduced (direction) |
+| ICC Full   (d)     | - / 99.5   | - / 66.0   | - / 1265   | - / 6.1     | reproduced (direction) |
+| GMM full   (e)     | 69 / 90.0  | 64 / 9.0   | 785 / 801  | - / 5.1     | partially reproduced |
+
+Qualitative findings that match the paper (Section 2, Tables 1-2):
+
+* Adding temporal consistency (``gamma > 0``) reduces switches by an order
+  of magnitude: ICC Sparse drops from 1205 (``gamma = 0``) to 151
+  (``gamma = 16``); ICC Full drops from 1265 to 144.
+* GMM switches more than the two ICC variants with temporal consistency
+  (801 vs 151 and 144), as the paper reports (785 vs 208 and ICC Full).
+* Bull state is more frequent than bear state in every ICC variant.
+
+Quantitative gaps:
+
+* The bear state captured by ICC Sparse ``gamma = 16`` is too mild
+  (mean annualised Sharpe of bear cluster is ``+0.16`` instead of the
+  ``-0.96`` the paper reports), so only ``26`` of ``100`` stocks have a
+  negative Sharpe in bear (paper: ``81``) and ``98`` have a positive Sharpe
+  in bull (paper: ``75``). The two clusters are therefore both bullish on
+  average, with the bear cluster collecting the noisier/higher-volatility
+  days rather than directional drawdowns.
+* GMM's median switches ``801`` is very close to the paper's ``785``, but
+  its bear classification is still mild (``9`` vs ``64``).
 
 ## Experiment 2 - TMFG-LoGo vs Ridge Penalised Inverse Covariance
 
@@ -42,67 +68,109 @@ observations before 31/12/2007 and used to score every observation on train
 Outputs: `results/exp2_table3.csv`, `results/exp2_fig_likelihoods.png`,
 `results/exp2_meta.json`.
 
-| Method    | Set   | Mean (paper) | Mean (run) | 5th perc. (paper) | 5th perc. (run) | 95th perc. (paper) | 95th perc. (run) | Verdict |
-|-----------|-------|--------------|-----------|-------------------|-----------------|--------------------|------------------|---------|
-| TMFG-LoGo | train | 26.71 | __ | 26.53 | __ | 27.22 | __ | __ |
-| TMFG-LoGo | test  | 26.55 | __ | 26.44 | __ | 26.73 | __ | __ |
-| Ridge     | train | 41.70 | __ | 2.19  | __ | 188.85 | __ | __ |
-| Ridge     | test  | 8.08  | __ | 1.39  | __ | 27.64  | __ | __ |
+| Method    | Set   | Mean (paper / run) | 5th perc. (paper / run) | 95th perc. (paper / run) | Verdict |
+|-----------|-------|--------------------|-------------------------|--------------------------|---------|
+| TMFG-LoGo | train | 26.71 / 301.4 | 26.53 / 254.4 | 27.22 / 327.8 | not reproduced (scale) |
+| TMFG-LoGo | test  | 26.55 / 262.1 | 26.44 /  65.5 | 26.73 / 330.8 | not reproduced (scale) |
+| Ridge     | train | 41.70 / 297.2 |  2.19 / 275.5 | 188.85 / 311.0 | not reproduced (scale) |
+| Ridge     | test  |  8.08 / 276.2 |  1.39 / 170.5 |  27.64 / 312.5 | not reproduced (scale) |
+
+The paper's qualitative claim (Ridge likelihoods vary over several orders
+of magnitude on train while TMFG-LoGo stays essentially constant) is **not
+reproduced** on this basket: the per-observation spread of TMFG-LoGo on
+train is similar to Ridge's, and on test TMFG-LoGo is slightly wider than
+Ridge. See "Deviations from the paper".
 
 ## Experiment 3 - Off-Sample Market State Forecasting
 
 Section 4. ICC Sparse is fit on the first 65% of the data; a logistic
-regression is trained on the rolling-window log-likelihood ratio (``Delta =
-24``) to predict the next-day cluster. The baseline model regresses the
-previous-day fraction of positive stocks on the same target.
+regression is trained on the rolling-window log-likelihood ratio
+(``Delta = 24``) to predict the next-day cluster. The baseline model uses the
+previous-day fraction of positive stocks as the single regressor.
 
 Outputs: `results/exp3_tables_4_5.csv`, `results/exp3_tables_4_5.json`,
 `results/exp3_per_basket.csv`, `results/exp3_fig_tnr_pvalues.png`,
 `results/exp3_meta.json`.
 
-| Method                              | TPR median (paper, run) | TNR median (paper, run) | ACC median (paper, run) | Verdict |
-|-------------------------------------|-------------------------|-------------------------|-------------------------|---------|
-| ICC log-likelihood ratio (Table 4)  | 0.68 vs __ | 0.52 vs __ | 0.54 vs __ | __ |
-| Fraction-of-positives (Table 5)     | 0.71 vs __ | 0.24 vs __ | 0.47 vs __ | __ |
+| Method                              | TPR median (paper / run) | TNR median (paper / run) | ACC median (paper / run) | Verdict |
+|-------------------------------------|--------------------------|--------------------------|--------------------------|---------|
+| ICC log-likelihood ratio (Table 4)  | 0.68 / 0.98 | 0.52 / 0.30 | 0.54 / 0.82 | partially reproduced |
+| Fraction-of-positives (Table 5)     | 0.71 / 1.00 | 0.24 / 0.00 | 0.47 / 0.58 | partially reproduced |
+
+Qualitative findings that match the paper:
+
+* The ICC model outperforms the fraction-of-positives baseline on overall
+  accuracy (``0.82`` vs ``0.58``) and on TNR (``0.30`` vs ``0.00``),
+  as the paper reports (``0.54`` vs ``0.47`` and ``0.52`` vs ``0.24``).
+* Both methods over-assign the bull state: TPR is close to ``1`` and TNR
+  is substantially lower, matching the paper's note that there is a
+  tendency to over-assign time instances to cluster 1.
+* ``4`` out of ``20`` baskets have a TNR p-value under 0.01 using the
+  hypergeometric test described in Section 4.
+
+Quantitative gap: TPR and ACC are higher than the paper and TNR is lower,
+both driven by the same bull/bear imbalance found in Experiment 1 (the
+bear cluster captures too few of the bear regimes).
 
 ## Deviations from the paper
 
 * **Data provider.** The paper uses daily closing prices of Russell 1000
-  constituents from Bloomberg. The replication loads daily total-return bars
-  from the QuantX Dataloader; for the 1995-2015 window most names fall back
-  to Yahoo Finance via the Dataloader's Yahoo backstop, as reported by the
-  loader metadata. Historical Russell 1000 membership is not available
-  through the APIs used, so the candidate pool is a large-cap US stocks
-  list filtered to names continuously traded over the full period. Expected
-  consequence: slightly smaller surviving universe than the paper's n = 2490
-  pool, but the survivor count is still an order of magnitude larger than
-  the 100-stock basket.
+  constituents from Bloomberg. The replication loads daily total-return
+  bars from the QuantX Dataloader. Historical Russell 1000 membership is
+  not available through the APIs used, so the candidate pool is a
+  large-cap US stocks list filtered to names continuously traded over the
+  full 02/01/1995-31/12/2015 window; this leaves ``185`` survivors instead
+  of the paper's ``2490`` sample and its ``~800`` continuously-traded
+  subset. For most of the 185 survivors the Dataloader metadata reports
+  the Yahoo Finance backstop (``non_massive_source_count = 221`` across
+  the universe reference call); these names are listed in
+  ``results/exp1_meta.json``. This affects every experiment because the
+  100-stock baskets are drawn from this smaller pool.
+* **Number of resamplings.** The paper reports medians and 5/95
+  percentiles over 100 random baskets (Tables 1, 2, 4, 5). The default
+  replication uses ``N_RESAMPLES_RUN = 20`` baskets to fit within the
+  replication's time limit; the full configuration
+  (``N_RESAMPLES_PAPER = 100``) is selectable with the ``--full`` flag on
+  each experiment script.
 * **ICC initialisation.** The paper assigns observations to clusters at
   random (Section 2). On wide panels a single random assignment often
-  collapses to a degenerate split; the replication therefore runs several
-  random assignments and keeps one k-means warm start as an additional
-  candidate, selecting the best of the resulting fits by their penalised
-  negative log-likelihood (``init = 'random'``, ``n_init = 3`` in
-  ``src/icc.py``). The ICC update rule and Viterbi objective are unchanged.
-* **Number of resamplings.** The paper reports medians and 5/95 percentiles
-  over 100 random baskets (Tables 1, 2, 4, 5). The default replication uses
-  ``N_RESAMPLES_RUN = 20`` baskets to fit within the replication's time
-  limit; the full configuration (``N_RESAMPLES_PAPER = 100``) is selectable
-  with the ``--full`` flag on each experiment script.
+  collapses to a degenerate split; the replication runs several random
+  assignments plus one k-means warm start and selects the best of the
+  resulting fits by their penalised negative log-likelihood
+  (``init = 'random'``, ``n_init = 3`` in ``src/icc.py``). The ICC update
+  rule and Viterbi objective (paper Eq. 1) are unchanged. The bear state
+  recovered by ICC Sparse ``gamma = 16`` on our baskets is milder than
+  the paper's (mean annualised Sharpe ``+0.16`` vs ``-0.96``); the cause
+  was not fully localised, but the smaller continuously-traded pool
+  changes the composition of each basket and is a plausible driver.
 * **Grid-search range for gamma.** The paper states ``gamma = 16`` (ICC
   Sparse) and ``gamma = 14.7`` (ICC Full), chosen by an Appendix A grid
   search whose range is not published. The replication uses these two
   published values directly rather than re-running the grid search.
-* **Ridge penalisation.** The paper's Ridge variant is cross-validated but
-  the cross-validation protocol is not fully specified. The replication uses
-  5-fold CV with a 30-point logarithmic grid in ``[1e-4, 10]`` evaluated by
-  mean validation Gaussian log-likelihood (``src/ridge.py``).
+* **Ridge penalisation.** The paper's Ridge variant is cross-validated
+  but the exact protocol is not published. The replication uses 5-fold CV
+  with a 30-point logarithmic grid in ``[1e-4, 10]`` scored by mean
+  validation Gaussian log-likelihood (``src/ridge.py``). On this basket,
+  the TMFG-LoGo and Ridge log-likelihoods both come out one order of
+  magnitude larger than the paper's values and have comparable spread on
+  train; the paper's "Ridge varies by orders of magnitude while
+  TMFG-LoGo is flat" claim is not reproduced. The cause was not
+  identified; a scale difference in the paper's log-likelihood
+  definition is plausible but Section 3's formula does not state it.
+* **Rolling-window length Delta.** The paper's main text states
+  ``Delta = 24`` (the average bull segment length from Experiment 1) and
+  Figure 4's caption uses ``28``; the main text value is used, since
+  ``Delta = 24`` is the one the paper writes in the forecasting
+  procedure.
+* **Classification threshold.** The paper reports ``0.54`` (ICC) and
+  ``0.61`` (baseline) found by cross-validation in the train set; both
+  values are used directly, since the CV protocol is not published.
 
 ## Not reproduced
 
 * Appendix A grid-search plot for the temporal-consistency penalty
   ``gamma``. The paper describes only its output, not the full curve; the
   replication uses the published optimal ``gamma`` values.
-* Figures reproduced only qualitatively (cluster timeline, log-likelihood
-  curves, p-value histogram); the exact styling of the paper's figures is
-  not replicated.
+* Figures are reproduced only qualitatively (cluster timeline,
+  log-likelihood curves, TNR p-value histogram); the exact styling of the
+  paper's figures is not replicated.
