@@ -241,6 +241,8 @@ def icc_cluster(
         )
     best: ICCResult | None = None
     best_cost = np.inf
+    fallback: ICCResult | None = None
+    fallback_min_count = -1
     # One k-means warm start is included alongside the random initialisations
     # from Section 2: when every random assignment collapses to a degenerate
     # split, the k-means run provides a well-separated starting partition.
@@ -256,8 +258,16 @@ def icc_cluster(
         if cost < best_cost:
             best_cost = cost
             best = res
-    assert best is not None
-    return best
+        # Fallback: retain the run with the most balanced partition when every
+        # candidate has an infinite selection cost (collapsed cluster or
+        # non-positive precision determinant), so the caller always receives a
+        # valid ICCResult.
+        counts = np.bincount(res.labels, minlength=K)
+        min_c = int(counts.min())
+        if min_c > fallback_min_count:
+            fallback_min_count = min_c
+            fallback = res
+    return best if best is not None else fallback  # type: ignore[return-value]
 
 
 __all__ = ["ICCResult", "icc_cluster", "viterbi_assign", "mahalanobis_sq"]
