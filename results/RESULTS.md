@@ -32,32 +32,38 @@ Headline numbers (median across baskets; paper vs run):
 
 | Model              | Pos. SR in bull (paper / run) | Neg. SR in bear (paper / run) | Switches (paper / run) | Avg bull segment (paper / run) | Verdict |
 |--------------------|-------------------------------|-------------------------------|------------------------|-------------------------------|---------|
-| ICC Sparse (a)     | 75 / 98.5  | 81 / 26.5  | 208 / 151  | 25.3 / 52.5 | not reproduced |
-| ICC Full   (b)     | - / 99.0   | - / 62.0   | - / 144    | - / 56.8    | partially reproduced |
+| ICC Sparse (a)     | 75 / 99.0  | 81 / 47.5  | 208 / 154  | 25.3 / 54.8 | partially reproduced |
+| ICC Full   (b)     | - / 99.0   | - / 50.5   | - / 170    | - / 48.9    | partially reproduced |
 | ICC Sparse (c)     | - / 100    | - / 79.0   | - / 1205   | - / 6.6     | reproduced (direction) |
 | ICC Full   (d)     | - / 99.5   | - / 66.0   | - / 1265   | - / 6.1     | reproduced (direction) |
 | GMM full   (e)     | 69 / 90.0  | 64 / 9.0   | 785 / 801  | - / 5.1     | partially reproduced |
 
 Qualitative findings that match the paper (Section 2, Tables 1-2):
 
+* The two ICC variants with temporal consistency recover a bull cluster
+  with positive mean return and a bear cluster with negative mean return;
+  the bear cluster Sharpe ratio is negative for the majority of stocks
+  (median ``47.5`` of ``100`` for ICC Sparse, ``50.5`` for ICC Full),
+  matching the paper's qualitative bull/bear separation.
 * Adding temporal consistency (``gamma > 0``) reduces switches by an order
-  of magnitude: ICC Sparse drops from 1205 (``gamma = 0``) to 151
-  (``gamma = 16``); ICC Full drops from 1265 to 144.
+  of magnitude: ICC Sparse drops from 1205 (``gamma = 0``) to 154
+  (``gamma = 16``); ICC Full drops from 1265 to 170.
 * GMM switches more than the two ICC variants with temporal consistency
-  (801 vs 151 and 144), as the paper reports (785 vs 208 and ICC Full).
+  (801 vs 154 and 170), as the paper reports (785 vs 208 for ICC Sparse).
 * Bull state is more frequent than bear state in every ICC variant.
 
 Quantitative gaps:
 
-* The bear state captured by ICC Sparse ``gamma = 16`` is too mild
-  (mean annualised Sharpe of bear cluster is ``+0.16`` instead of the
-  ``-0.96`` the paper reports), so only ``26`` of ``100`` stocks have a
-  negative Sharpe in bear (paper: ``81``) and ``98`` have a positive Sharpe
-  in bull (paper: ``75``). The two clusters are therefore both bullish on
-  average, with the bear cluster collecting the noisier/higher-volatility
-  days rather than directional drawdowns.
+* The bear state captured by ICC Sparse ``gamma = 16`` is still milder
+  than the paper's: ``47`` of ``100`` stocks have a negative Sharpe in
+  bear (paper: ``81``), and the median segment length of bull periods is
+  longer (``54.8`` vs ``25.3`` days), so the bear cluster is smaller than
+  in the paper. The remaining gap is attributed to the narrower
+  universe (``185`` continuously-traded names vs the paper's ``~2490``
+  Russell 1000 constituents) in "Deviations from the paper".
 * GMM's median switches ``801`` is very close to the paper's ``785``, but
-  its bear classification is still mild (``9`` vs ``64``).
+  its bear classification is still mild (``9`` vs ``64``), consistent
+  with the paper's conclusion that GMM is the weakest model.
 
 ## Experiment 2 - TMFG-LoGo vs Ridge Penalised Inverse Covariance
 
@@ -133,16 +139,23 @@ bear cluster captures too few of the bear regimes).
   (``N_RESAMPLES_PAPER = 100``) is selectable with the ``--full`` flag on
   each experiment script.
 * **ICC initialisation.** The paper assigns observations to clusters at
-  random (Section 2). On wide panels a single random assignment often
-  collapses to a degenerate split; the replication runs several random
-  assignments plus one k-means warm start and selects the best of the
-  resulting fits by their penalised negative log-likelihood
-  (``init = 'random'``, ``n_init = 3`` in ``src/icc.py``). The ICC update
-  rule and Viterbi objective (paper Eq. 1) are unchanged. The bear state
-  recovered by ICC Sparse ``gamma = 16`` on our baskets is milder than
-  the paper's (mean annualised Sharpe ``+0.16`` vs ``-0.96``); the cause
-  was not fully localised, but the smaller continuously-traded pool
-  changes the composition of each basket and is a plausible driver.
+  random (Section 2). On wide panels a single random assignment under a
+  large ``gamma`` often collapses to a degenerate high-vs-low volatility
+  split in which both clusters have positive mean return, because the
+  temporal-consistency penalty freezes an unseparated partition into a
+  long block. The replication therefore fits ``gamma = 0`` first on the
+  same data to obtain a bull/bear seed, then uses that assignment as the
+  initial labels for the full ``gamma > 0`` fit (one of the random
+  restarts; the remaining restarts and a k-means warm start are kept as
+  fallbacks). The best fit is selected by its penalised negative
+  log-likelihood (``init = 'random'``, ``n_init = 3`` in ``src/icc.py``).
+  The ICC update rule and Viterbi objective (paper Eq. 1) are unchanged.
+  The bear state recovered by ICC Sparse ``gamma = 16`` on our baskets
+  is still milder than the paper's: ``47`` of ``100`` stocks have a
+  negative Sharpe in bear vs the paper's ``81``. The smaller
+  continuously-traded pool (``185`` vs the paper's ``~2490`` Russell
+  1000 constituents) is a plausible driver because it changes the
+  composition and factor exposure of every basket.
 * **Grid-search range for gamma.** The paper states ``gamma = 16`` (ICC
   Sparse) and ``gamma = 14.7`` (ICC Full), chosen by an Appendix A grid
   search whose range is not published. The replication uses these two

@@ -243,16 +243,33 @@ def icc_cluster(
     best_cost = np.inf
     fallback: ICCResult | None = None
     fallback_min_count = -1
+    # Warm start for the temporally-regularised fit: when gamma > 0, running
+    # gamma = 0 first on the same data and reusing its labels as the initial
+    # assignment lets the Viterbi iterations keep the bull/bear partition
+    # identified by the unregularised objective (paper Eq. 1 is a smoothing
+    # penalty on top of the Mahalanobis assignment at gamma = 0). Without this
+    # warm start a random assignment under large gamma often collapses onto a
+    # "high-vs-low volatility" partition in which both clusters have positive
+    # mean returns.
+    warm_labels: np.ndarray | None = None
+    if gamma > 0.0 and init == "random":
+        warm_rng = np.random.default_rng(rng.integers(0, 2**31 - 1))
+        warm = _icc_single_run(
+            X, K, 0.0, method, max_iter, tol_switch, warm_rng, None, init
+        )
+        if np.isfinite(_icc_total_cost(warm)):
+            warm_labels = warm.labels.copy()
     # One k-means warm start is included alongside the random initialisations
     # from Section 2: when every random assignment collapses to a degenerate
     # split, the k-means run provides a well-separated starting partition.
     strategies: list[InitLiteral] = [init] * max(1, int(n_init))
     if init == "random":
         strategies.append("kmeans")
-    for strat in strategies:
+    for i, strat in enumerate(strategies):
         child_rng = np.random.default_rng(rng.integers(0, 2**31 - 1))
+        init_labels = warm_labels if (i == 0 and warm_labels is not None) else None
         res = _icc_single_run(
-            X, K, gamma, method, max_iter, tol_switch, child_rng, None, strat
+            X, K, gamma, method, max_iter, tol_switch, child_rng, init_labels, strat
         )
         cost = _icc_total_cost(res)
         if cost < best_cost:
